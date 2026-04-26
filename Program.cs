@@ -1,83 +1,117 @@
-﻿class Program
+﻿using System.Text.Json;
+
+class Program
 {
+    public class TaskItem
+    {
+        public string Description { get; set; } = "";
+        public int Status { get; set; }
+    }
+
     static void Main(string[] args)
     {
-        string filePath = "data/tasks.json";
-
-        Schedchule schedchule = new Schedchule(filePath);
-
-        if(args[0] == "add")
+        if (args.Length == 0)
         {
-            string desc = args[1];
-            int newId = schedchule.tareas.Length > 0 ? schedchule.tareas.Max(t => t.id) + 1 : 1;
-            Tarea newTarea = new Tarea(newId, desc, 0);
-            var tareasList = schedchule.tareas.ToList();
-            tareasList.Add(newTarea);
-            schedchule.tareas = tareasList.ToArray();
+            Console.WriteLine("Commands: add, list, update, delete");
+            return;
         }
 
-        if(args[0] == "list")
+        try
         {
-            foreach(var tarea in schedchule.tareas)
+            string baseDir = AppContext.BaseDirectory;
+            string folder = Path.Combine(baseDir, "data");
+            string filePath = Path.Combine(folder, "tasks.json");
+
+            Directory.CreateDirectory(folder);
+
+            Dictionary<int, string> statuses = new()
             {
-                Console.WriteLine($"ID: {tarea.id}, Description: {tarea.desc}, Status: {tarea.status}");
-            }
-        }
+                {0, "To Do"},
+                {1, "In Progress"},
+                {2, "Done"}
+            };
 
-        if(args[0] == "update")
-        {
-            int idToUpdate = int.Parse(args[1]);
-            int newStatus = int.Parse(args[2]);
-            var tareaToUpdate = schedchule.tareas.FirstOrDefault(t => t.id == idToUpdate);
-            if (tareaToUpdate != null)
+            Dictionary<string, TaskItem> dict = File.Exists(filePath)
+                ? JsonSerializer.Deserialize<Dictionary<string, TaskItem>>(File.ReadAllText(filePath))
+                  ?? new()
+                : new();
+
+            string cmd = args[0];
+
+            if (cmd == "add")
             {
-                tareaToUpdate.status = newStatus;
-            }
-        }
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: add <description> [status]");
+                    return;
+                }
 
+                int status = 0;
+                if (args.Length > 2)
+                    int.TryParse(args[2], out status);
+
+                Guid id = Guid.NewGuid();
+
+                dict[id.ToString()] = new TaskItem
+                {
+                    Description = args[1],
+                    Status = status
+                };
+            }
+
+            else if (cmd == "list")
+            {
+                foreach (var kvp in dict)
+                {
+                    Console.WriteLine($"ID: {kvp.Key}, Desc: {kvp.Value.Description}, Status: {statuses[kvp.Value.Status]}");
+                }
+            }
+
+            else if (cmd == "update")
+            {
+                if (args.Length < 3)
+                {
+                    Console.WriteLine("Usage: update <id> <status>");
+                    return;
+                }
+
+                if (dict.TryGetValue(args[1], out var task))
+                {
+                    int.TryParse(args[2], out int status);
+
+                    dict[args[1]] = new TaskItem
+                    {
+                        Description = task.Description,
+                        Status = status
+                    };
+                }
+                else
+                {
+                    Console.WriteLine("Task not found.");
+                }
+            }
+
+            else if (cmd == "delete")
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: delete <id>");
+                    return;
+                }
+
+                dict.Remove(args[1]);
+            }
+
+            string json = JsonSerializer.Serialize(dict, new JsonSerializerOptions
+            {
+                WriteIndented = true
+            });
+
+            File.WriteAllText(filePath, json);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An error occurred: {ex.Message}");
+        }
     }
-
-    class Schedchule
-    {
-        public Tarea[] tareas;
-
-        public Schedchule(string filePath)
-        {
-            if (!File.Exists(filePath))
-            {
-                string? dir = Path.GetDirectoryName(filePath);
-                if (!string.IsNullOrEmpty(dir))
-                    Directory.CreateDirectory(dir);
-                File.WriteAllText(filePath, "[]");
-                tareas = Array.Empty<Tarea>();
-            }
-            else
-            {
-                string json = File.ReadAllText(filePath);
-                if (string.IsNullOrWhiteSpace(json))
-                    json = "[]";
-
-                tareas = System.Text.Json.JsonSerializer.Deserialize<Tarea[]>(json) ?? Array.Empty<Tarea>();
-            }
-
-        }
-    
-
-    }
-
-
-
-    class Tarea {
-        public int id { get; init; }
-        public string desc { get; set; }
-        public int status { get; set; }
-
-        public Tarea(int id, string desc, int status)
-        {
-            this.id = id;
-            this.desc = desc;
-            this.status = status;
-        }
-    }
-
 }
